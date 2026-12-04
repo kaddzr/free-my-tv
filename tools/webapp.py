@@ -18,6 +18,18 @@ GENERIC = {'tmdbKey': '', 'tmdbRegion': '', 'latitude': '', 'longitude': '', 'ci
            'shelfApps': [], 'drawerFirst': False, 'smartHub': False, 'openPicksIn': 'apps', 'clockFormat': 'auto'}
 
 
+def hide_services(values):
+    """hide_services from config.properties; without the key, everything but Netflix and Prime Video starts switched off
+    (this fork's picks are UK Netflix and Amazon Prime), and so does an empty one; `hide_services=none` switches them all on."""
+    if values.get('hide_services', '').strip().lower() == 'none':
+        return []
+    if values.get('hide_services', '').strip():
+        return [s.strip().lower() for s in values['hide_services'].split(',') if s.strip()]
+    src = open(os.path.join(os.path.dirname(__file__), '..', 'web', 'data.js'), encoding='utf-8').read()
+    keys = re.findall(r"^\s*\['[^']*', '(\w+)', /", src, re.M)
+    return [k for k in keys if k not in ('netflix', 'prime')]
+
+
 def config_from_args(args):
     """The settings for these command-line arguments (--generic, --config PATH or config.properties)."""
     if '--generic' in args:
@@ -67,7 +79,7 @@ def read_config(path):
         'kidsPicks': values.get('kids_picks', 'false').lower() == 'true',
         'hideApps': [s.strip() for s in values.get('hide_apps', '').split(',') if s.strip()],
         # Where Home Settings' Picks from switches start, as on Android (Prefs.offServices): netflix, prime, disney...
-        'hideServices': [s.strip().lower() for s in values.get('hide_services', '').split(',') if s.strip()],
+        'hideServices': hide_services(values),
         # A pick opens its title's page in its app, where the TV's app takes one (TV.takesTitle; Watchmode's free plan:
         # 2,500 requests a month).
         'watchmodeKey': values.get('watchmode_key', '').strip(),

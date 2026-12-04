@@ -559,5 +559,8 @@
  "{url}, code {code}": "{url}、コード {code}",
  "{user} · {server}": "{user} · {server}",
  "{version} is out: build it again": "{version} が出ました：もう一度ビルドしてください",
- "← → to move · OK to drop · Back to cancel": "← → 移動 · OK 配置 · 戻る キャンセル"
+ "← → to move · OK to drop · Back to cancel": "← → 移動 · OK 配置 · 戻る キャンセル",
+ "Space quality": "宇宙の画質",
+ "quality|High": "高",
+ "quality|Standard": "標準"
 }

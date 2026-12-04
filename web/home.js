@@ -976,6 +976,11 @@
         step: function (d) { cycle('background', ['default', 'space'], Prefs.background(), d); applyBackground(); }},
       {label: tr('Screensaver'), value: saverMode() === 'clock' ? tr('Clock') : saverMode() === 'space' ? tr('Space') : tr('Photos'),
         step: function (d) { cycle('saver', ['photos', 'clock', 'space'], saverMode(), d); }},
+      {label: tr('Space quality'), value: Prefs.quality() === '4k' ? '4K' : Prefs.quality() === 'high' ? tr('quality|High') : tr('quality|Standard'),
+        step: function (d) {
+          cycle('quality', ['standard', 'high', '4k'], Prefs.quality(), d);
+          if (spaceBack) { spaceBack.stop(); spaceBack = null; applyBackground(); }
+        }},
       {label: tr('Picks per tab'), value: String(I18N.digits(Prefs.cards())),
         step: function (d) { Prefs.set('cards', 3 + (Prefs.cards() - 3 + (d || 1) + 4) % 4); renderCards(); }},
       {label: tr('Cartoons and anime'), toggle: !Prefs.hideAnimation(),
@@ -1956,7 +1961,7 @@
     try { localStorage.setItem('fmtv.night', night ? 'true' : 'false'); } catch (e) {}   // for index.html, next start
   }
 
-  var saverOn = false, idleAt = Date.now(), saverIndex = 0, saverTimer = 0, saverPick = null, SAVER_AFTER = 5 * 60000;
+  var saverOn = false, idleAt = Date.now(), saverIndex = 0, saverTimer = 0, saverPick = null, SAVER_AFTER = 60000;
 
   /** "photos" (the picks' photos, as it always was) or "clock": what the screen shows when nobody touches it. */
   function saverMode() { return Prefs.saver(); }
@@ -2053,8 +2058,12 @@
     var lite = /(^| )lite( |$)/.test(document.documentElement.className + ' ' + body.className);
     var ctx = canvas.getContext('2d'), i, n = lite ? 240 : 650, specks = [], stars = [], rocks = [], rays = [], meteors = [];
     var alive = true, timer = 0, tick = 0, nextMeteor = 60;
-    canvas.width = W;
-    canvas.height = H;
+    // Drawn in 960x540 units, backed by 1x, 2x or 4x pixels (Home Settings > Space quality; 4x is 3840x2160).
+    var S = lite ? 1 : Prefs.spaceScale();
+    canvas.width = W * S;
+    canvas.height = H * S;
+    ctx.setTransform(S, 0, 0, S, 0, 0);
+    var dust = [];
     function rnd(a, b) { return a + Math.random() * (b - a); }
 
     for (i = 0; i < n; i++) {
@@ -2083,8 +2092,9 @@
 
     // The still part (a faint indigo and amber haze, and the glow round the hole) is drawn once and laid under every frame.
     var base = document.createElement('canvas'), bc = base.getContext('2d');
-    base.width = W;
-    base.height = H;
+    base.width = W * S;
+    base.height = H * S;
+    bc.setTransform(S, 0, 0, S, 0, 0);
     bc.fillStyle = '#050506';
     bc.fillRect(0, 0, W, H);
     function haze(x, y, rad, rgb, al) {
@@ -2098,6 +2108,22 @@
     haze(W * 0.9, H * 0.85, 380, '120, 70, 30', 0.1);
     haze(cx, cy, hole + 190, '255, 160, 80', 0.2);
     haze(cx, cy, hole + 60, '255, 205, 140', 0.22);
+    if (!lite) {
+      // Nebulae: broad coloured clouds, built from many soft blobs, and a faint band of far stars (a Milky Way).
+      var blobs = [['150, 60, 170', 0.07, 0.16, 0.3, 230], ['40, 120, 170', 0.06, 0.82, 0.22, 260], ['200, 90, 60', 0.05, 0.3, 0.86, 240],
+        ['70, 60, 190', 0.07, 0.72, 0.78, 280]], bi, bj;
+      for (bi = 0; bi < blobs.length; bi++) {
+        var bl = blobs[bi];
+        for (bj = 0; bj < 7; bj++) haze(W * bl[2] + rnd(-90, 90), H * bl[3] + rnd(-60, 60), bl[4] * rnd(0.4, 0.9), bl[0], bl[1] * rnd(0.6, 1.2));
+      }
+      for (bi = 0; bi < 900; bi++) {
+        var t = Math.random(), off = (Math.random() + Math.random() + Math.random() - 1.5) * 90;
+        var mx = W * t, my = H * (0.15 + 0.7 * t) + off;
+        bc.fillStyle = 'rgba(' + (Math.random() < 0.3 ? '255, 230, 200' : '210, 220, 255') + ', ' + rnd(0.04, 0.28) + ')';
+        bc.fillRect(mx, my, 0.8, 0.8);
+      }
+    }
+    // A wide soft vignette is drawn over every frame; here a warm tint at the hole's side.
 
     function ring(radius, width, alpha) {
       ctx.beginPath();
@@ -2156,6 +2182,11 @@
       ctx.fill();
     }
 
+    for (i = 0; i < (lite ? 0 : 26); i++) {
+      // Large, soft, slow specks of light nearer to us (out of focus), drifting across.
+      dust.push({x: rnd(0, W), y: rnd(0, H), r: rnd(3, 11), v: rnd(0.05, 0.22), al: rnd(0.015, 0.05), c: Math.random() < 0.5 ? '255, 200, 140' : '170, 190, 255'});
+    }
+
     function addMeteor() {
       var ang = rnd(0.12, 0.5) + (Math.random() < 0.3 ? 2.2 : 0), sp = rnd(10, 15);
       meteors.push({x: rnd(40, W - 40), y: rnd(10, H * 0.55), dx: Math.cos(ang) * sp, dy: Math.sin(ang) * sp, t: 0, life: Math.round(rnd(34, 58)),
@@ -2169,7 +2200,7 @@
         // Trails: the last frame fades instead of clearing, so every speck leaves a short smear along its orbit.
         ctx.globalCompositeOperation = 'source-over';
         ctx.globalAlpha = lite ? 1 : 0.32;
-        ctx.drawImage(base, 0, 0);
+        ctx.drawImage(base, 0, 0, W, H);
         ctx.globalAlpha = 1;
         for (i = 0; i < stars.length; i++) {
           var st = stars[i], tw = st.o * (0.78 + 0.22 * Math.sin(tick * 0.05 + st.ph));
@@ -2236,6 +2267,43 @@
           ctx.closePath();
           ctx.fill();
         }
+        if (!lite) {
+          // The hole breathes: a bloom of warm light that swells and fades, an anamorphic streak through it, and a cool and
+          // a warm fringe round the photon ring.
+          var br = 0.85 + 0.15 * Math.sin(tick * 0.04);
+          g = ctx.createRadialGradient(cx, cy, hole * 0.9, cx, cy, hole * 3.4);
+          g.addColorStop(0, 'rgba(255, 190, 120, ' + 0.2 * br + ')');
+          g.addColorStop(0.4, 'rgba(255, 140, 70, ' + 0.07 * br + ')');
+          g.addColorStop(1, 'rgba(255, 120, 60, 0)');
+          ctx.fillStyle = g;
+          ctx.fillRect(cx - hole * 3.4, cy - hole * 3.4, hole * 6.8, hole * 6.8);
+          g = ctx.createLinearGradient(cx - hole * 7, cy, cx + hole * 7, cy);
+          g.addColorStop(0, 'rgba(120, 160, 255, 0)');
+          g.addColorStop(0.5, 'rgba(190, 215, 255, ' + 0.16 * br + ')');
+          g.addColorStop(1, 'rgba(120, 160, 255, 0)');
+          ctx.fillStyle = g;
+          ctx.fillRect(cx - hole * 7, cy - 1.2, hole * 14, 2.4);
+          ctx.lineWidth = 1.2;
+          ctx.strokeStyle = 'rgba(120, 170, 255, ' + 0.3 * br + ')';
+          ctx.beginPath();
+          ctx.arc(cx, cy, hole + 3, 0, TAU);
+          ctx.stroke();
+          ctx.strokeStyle = 'rgba(255, 110, 60, ' + 0.22 * br + ')';
+          ctx.beginPath();
+          ctx.arc(cx, cy, hole + 6, 0, TAU);
+          ctx.stroke();
+          // Out-of-focus specks drift past.
+          for (i = 0; i < dust.length; i++) {
+            var d = dust[i];
+            d.x += d.v;
+            if (d.x > W + d.r) d.x = -d.r;
+            g = ctx.createRadialGradient(d.x, d.y, 0, d.x, d.y, d.r);
+            g.addColorStop(0, 'rgba(' + d.c + ', ' + d.al + ')');
+            g.addColorStop(1, 'rgba(' + d.c + ', 0)');
+            ctx.fillStyle = g;
+            ctx.fillRect(d.x - d.r, d.y - d.r, d.r * 2, d.r * 2);
+          }
+        }
         ctx.globalCompositeOperation = 'source-over';
         ring(hole + 8, 9, 0.05);
         ring(hole + 4, 4, 0.16);
@@ -2267,9 +2335,17 @@
           ctx.stroke();
         }
       }
+      if (!lite && !document.hidden) {
+        // A soft vignette over everything: the edges fall into the dark.
+        g = ctx.createRadialGradient(W / 2, H / 2, H * 0.35, W / 2, H / 2, H * 0.95);
+        g.addColorStop(0, 'rgba(0, 0, 0, 0)');
+        g.addColorStop(1, 'rgba(0, 0, 0, 0.55)');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, W, H);
+      }
       timer = setTimeout(frame, 50);
     }
-    ctx.drawImage(base, 0, 0);
+    ctx.drawImage(base, 0, 0, W, H);
     frame();
     return {stop: function () { alive = false; clearTimeout(timer); }};
   }
@@ -2488,6 +2564,12 @@
     if (saverOn) tickSaverClock($('saver').querySelector('.clock'));
     if (ambientOn) tickAmbient();
   }, 30000);
+
+  // The screensaver waits one minute: look every 5 s, not every 30 s, so it comes on close to the minute.
+  setInterval(function () {
+    if (resting() || document.hidden || saverOn || ambientOn || sheetOpen()) return;
+    if (Date.now() - idleAt > SAVER_AFTER) { if (saverMode() !== 'photos') showAmbient(); else showSaver(); }
+  }, 5000);
 
   // For the browser preview and tests.
   window.FreeMyTV = {state: st, move: move, activate: activate, back: back, showSaver: showSaver, hideSaver: hideSaver, toast: toast,

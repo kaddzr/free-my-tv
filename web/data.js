@@ -82,9 +82,12 @@ var Prefs = (function () {
     cornerClock: function () { return pick('cornerClock', false) === true; },
     /** The home screen's background: 'default' (the picks' photo, light by day) or 'space' (the moving black hole, always dark). */
     background: function () { return pick('background', 'space') === 'default' ? 'default' : 'space'; },
+    /** Pixels behind the space scene: 1 (960x540), 2 (1920x1080) or 4 (3840x2160, the default). */
+    spaceScale: function () { var v = pick('quality', '4k'); return v === 'standard' ? 1 : v === 'high' ? 2 : 4; },
+    quality: function () { var v = pick('quality', '4k'); return v === 'standard' || v === 'high' ? v : '4k'; },
     /** What the screensaver shows: 'photos' (the picks' photos, as it always has), 'clock' (a clock and the weather)
      *  or 'space' (a quiet black hole with a small clock). */
-    saver: function () { var v = pick('saver', 'photos'); return v === 'clock' || v === 'space' ? v : 'photos'; },
+    saver: function () { var v = pick('saver', 'space'); return v === 'clock' || v === 'space' ? v : 'photos'; },
     /** Dimming over the picture, for a dark room: 'off', 'low', 'medium', 'high' or 'auto' (medium at night). */
     dim: function () { return pick('dim', 'off'); },
     /** The weather card's forecast: 'hours' (the next 6 hours) or 'days' (the next 5 days). */

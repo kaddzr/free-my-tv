@@ -559,5 +559,8 @@
  "{url}, code {code}": "{url}, kode {code}",
  "{user} · {server}": "{user} · {server}",
  "{version} is out: build it again": "{version} er ude: byg den igen",
- "← → to move · OK to drop · Back to cancel": "← → flyt · OK slip · Tilbage annuller"
+ "← → to move · OK to drop · Back to cancel": "← → flyt · OK slip · Tilbage annuller",
+ "Space quality": "Space quality",
+ "quality|High": "High",
+ "quality|Standard": "Standard"
 }
