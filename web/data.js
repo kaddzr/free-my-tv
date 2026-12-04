@@ -80,6 +80,8 @@ var Prefs = (function () {
     saverWatch: function () { return pick('saverWatch', false) === true; },
     /** The time at the end of the top buttons' row while the picks show (Home Settings > Small clock, off by default). */
     cornerClock: function () { return pick('cornerClock', false) === true; },
+    /** The home screen's background: 'default' (the picks' photo, light by day) or 'space' (the moving black hole, always dark). */
+    background: function () { return pick('background', 'space') === 'default' ? 'default' : 'space'; },
     /** What the screensaver shows: 'photos' (the picks' photos, as it always has), 'clock' (a clock and the weather)
      *  or 'space' (a quiet black hole with a small clock). */
     saver: function () { var v = pick('saver', 'photos'); return v === 'clock' || v === 'space' ? v : 'photos'; },

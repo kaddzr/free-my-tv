@@ -972,6 +972,8 @@
         step: function () { Prefs.set('cornerClock', !Prefs.cornerClock()); placeButtons(); }},
       {label: tr('Dim'), value: dimName(),
         step: function (d) { cycle('dim', ['off', 'low', 'medium', 'high', 'auto'], Prefs.dim(), d); applyDim(); }},
+      {label: tr('Background'), value: spaceBg() ? tr('Space') : tr('photos|Default'),
+        step: function (d) { cycle('background', ['default', 'space'], Prefs.background(), d); applyBackground(); }},
       {label: tr('Screensaver'), value: saverMode() === 'clock' ? tr('Clock') : saverMode() === 'space' ? tr('Space') : tr('Photos'),
         step: function (d) { cycle('saver', ['photos', 'clock', 'space'], saverMode(), d); }},
       {label: tr('Picks per tab'), value: String(I18N.digits(Prefs.cards())),
@@ -1931,10 +1933,22 @@
 
   // MARK: - Night, clock, screensaver
 
-  var lastNight = null;
+  var lastNight = null, spaceBack = null;
+
+  function spaceBg() { return Prefs.background() === 'space'; }
+
+  /** Starts or stops the moving background to match Home Settings (the dark look follows, through checkNight). */
+  function applyBackground() {
+    var on = spaceBg();
+    setClass(body, 'spacebg', on);
+    if (on && !spaceBack) spaceBack = createSpace($('spacebg'), {x: 0.63, y: 0.4, hole: 50});
+    if (!on && spaceBack) { spaceBack.stop(); spaceBack = null; }
+    lastNight = null;
+    checkNight();
+  }
 
   function checkNight() {
-    var night = Data.isNight(Date.now());
+    var night = spaceBg() || Data.isNight(Date.now());
     setClass(body, 'night', night);
     if (night === lastNight) return;
     lastNight = night;
@@ -2025,49 +2039,65 @@
 
   // MARK: - The clock screensaver: a clock, the date and the weather, drifting slowly for OLED panels
 
-  var ambientOn = false, ambientTimer = 0, spaceTimer = 0;
+  var ambientOn = false, ambientTimer = 0, spaceSaver = null;
 
   /**
-   * The space screensaver: a black hole with a thin glowing ring and a slow disc of specks, a few stars and a small
-   * clock. Drawn on a 960 × 540 canvas that the stage scales up, at about 20 frames a second, so old TVs keep up
-   * (fewer specks on `lite` ones). Mostly black, and the whole picture drifts, for OLED panels.
+   * The space scene, for the screensaver and (as a choice in Home Settings) the home screen's background: a black hole
+   * with a lensed ring, a slow disc of specks that drag trails, god rays that turn behind it, rocks and a far planet lit
+   * from the hole's side, stars bent round it, and shooting stars. Drawn on a 960 × 540 canvas that the stage scales
+   * up, about 20 frames a second; fewer specks, rays and rocks, and no trails, on `lite` TVs. `o`: x, y (where the hole
+   * sits, 0 to 1), hole (its radius in canvas pixels). Returns {stop}.
    */
-  function startSpace(canvas) {
-    var W = 960, H = 540, cx = W / 2, cy = H / 2 - 10, hole = 62, TAU = 6.2832;
+  function createSpace(canvas, o) {
+    var W = 960, H = 540, TAU = 6.2832, hole = o.hole, cx = W * o.x, cy = H * o.y, g;
     var lite = /(^| )lite( |$)/.test(document.documentElement.className + ' ' + body.className);
-    var ctx = canvas.getContext('2d'), i, n = lite ? 260 : 700, specks = [], stars = [], meteor = null, nextMeteor = 0, tick = 0;
+    var ctx = canvas.getContext('2d'), i, n = lite ? 240 : 650, specks = [], stars = [], rocks = [], rays = [], meteors = [];
+    var alive = true, timer = 0, tick = 0, nextMeteor = 60;
     canvas.width = W;
     canvas.height = H;
+    function rnd(a, b) { return a + Math.random() * (b - a); }
+
     for (i = 0; i < n; i++) {
-      var r = hole + 14 + Math.pow(Math.random(), 2.4) * 300;
+      var r = hole + 14 + Math.pow(Math.random(), 2.4) * hole * 4.8;
       specks.push({r: r, a: Math.random() * TAU, v: 0.55 / Math.pow(r / 100, 1.5) * 0.06 + 0.002,
-        z: (Math.random() - 0.5) * 4, s: 0.6 + Math.random() * 1.3, hot: Math.random() < 0.05});
+        z: rnd(-2, 2), s: rnd(0.6, 1.9), hot: Math.random() < 0.05});
     }
-    for (i = 0; i < 90; i++) stars.push({x: Math.random() * W, y: Math.random() * H, o: 0.12 + Math.random() * 0.45,
-      big: Math.random() < 0.06, ph: Math.random() * TAU});
+    // Stars close to the hole are pushed outward, as its gravity bends their light; none shows behind it.
+    for (i = 0; i < (lite ? 90 : 170); i++) {
+      var sx = Math.random() * W, sy = Math.random() * H, dx = sx - cx, dy = sy - cy, d = Math.sqrt(dx * dx + dy * dy);
+      if (d < hole * 1.15) continue;
+      var d2 = d + hole * hole * 0.9 / d;
+      var hue = Math.random();
+      stars.push({x: cx + dx / d * d2, y: cy + dy / d * d2, o: rnd(0.12, 0.6), ph: rnd(0, TAU),
+        big: Math.random() < 0.07, c: hue < 0.12 ? '190, 210, 255' : hue < 0.22 ? '255, 220, 180' : '245, 245, 247'});
+    }
+    for (i = 0; i < (lite ? 4 : 14); i++) {
+      var verts = [], nv = 7 + Math.floor(Math.random() * 3), k;
+      for (k = 0; k < nv; k++) verts.push(rnd(0.62, 1.15));
+      rocks.push({r: rnd(hole * 2.1, hole * 6), a: rnd(0, TAU), v: rnd(0.0016, 0.004) / Math.pow(rnd(2, 5) / 3, 1.2),
+        size: rnd(2.2, 6.5), spin: rnd(-0.03, 0.03), rot: rnd(0, TAU), verts: verts});
+    }
+    for (i = 0; i < (lite ? 5 : 13); i++) {
+      rays.push({a: rnd(0, TAU), w: rnd(0.025, 0.085), len: rnd(hole * 4, hole * 9), al: rnd(0.012, 0.03), v: rnd(-0.0006, 0.0006)});
+    }
 
     // The still part (a faint indigo and amber haze, and the glow round the hole) is drawn once and laid under every frame.
-    var base = document.createElement('canvas'), bc = base.getContext('2d'), g;
+    var base = document.createElement('canvas'), bc = base.getContext('2d');
     base.width = W;
     base.height = H;
     bc.fillStyle = '#050506';
     bc.fillRect(0, 0, W, H);
-    g = bc.createRadialGradient(W * 0.2, H * 0.22, 0, W * 0.2, H * 0.22, 420);
-    g.addColorStop(0, 'rgba(60, 50, 120, 0.16)');
-    g.addColorStop(1, 'rgba(60, 50, 120, 0)');
-    bc.fillStyle = g;
-    bc.fillRect(0, 0, W, H);
-    g = bc.createRadialGradient(W * 0.86, H * 0.8, 0, W * 0.86, H * 0.8, 380);
-    g.addColorStop(0, 'rgba(120, 70, 30, 0.11)');
-    g.addColorStop(1, 'rgba(120, 70, 30, 0)');
-    bc.fillStyle = g;
-    bc.fillRect(0, 0, W, H);
-    g = bc.createRadialGradient(cx, cy, hole - 4, cx, cy, hole + 150);
-    g.addColorStop(0, 'rgba(255, 190, 110, 0.26)');
-    g.addColorStop(0.25, 'rgba(255, 160, 80, 0.09)');
-    g.addColorStop(1, 'rgba(255, 140, 60, 0)');
-    bc.fillStyle = g;
-    bc.fillRect(0, 0, W, H);
+    function haze(x, y, rad, rgb, al) {
+      var h = bc.createRadialGradient(x, y, 0, x, y, rad);
+      h.addColorStop(0, 'rgba(' + rgb + ', ' + al + ')');
+      h.addColorStop(1, 'rgba(' + rgb + ', 0)');
+      bc.fillStyle = h;
+      bc.fillRect(0, 0, W, H);
+    }
+    haze(W * 0.15, H * 0.2, 420, '60, 50, 120', 0.16);
+    haze(W * 0.9, H * 0.85, 380, '120, 70, 30', 0.1);
+    haze(cx, cy, hole + 190, '255, 160, 80', 0.2);
+    haze(cx, cy, hole + 60, '255, 205, 140', 0.22);
 
     function ring(radius, width, alpha) {
       ctx.beginPath();
@@ -2079,7 +2109,7 @@
 
     /** Light is brighter where the disc moves toward us (the left side), hotter near the hole. */
     function glow(p, cosA) {
-      var heat = 1 - (p.r - hole) / 300, beam = 0.75 - 0.3 * cosA;
+      var heat = 1 - (p.r - hole) / (hole * 4.8), beam = 0.75 - 0.3 * cosA;
       return {heat: heat, al: Math.max(0.1, Math.min(1, (heat * 0.85 + 0.12) * beam))};
     }
 
@@ -2096,43 +2126,117 @@
           ctx.fillStyle = 'rgba(255, 220, 160, ' + (l.al * 0.18) + ')';
           ctx.fillRect(cx + cosA * p.r - 2, cy + sinA * p.r * 0.2 + p.z - 2, 5, 5);
         }
-      } else if (!front && p.r < hole + 150) {
+      } else if (!front && p.r < hole * 3.4) {
         // The far side of the disc bends over the top of the hole: its light arches above it, dimmer and tighter.
         var rr = hole + 5 + (p.r - hole) * 0.16;
         paint(cx + cosA * rr * 0.96, cy - Math.abs(sinA) * rr, p.s * 0.85, l.heat, l.al * 0.7);
       }
     }
 
+    /** A rock lit from the hole's side: warm rim toward it, black on the far side, turning slowly. */
+    function rock(k, front) {
+      var sinA = Math.sin(k.a);
+      if ((sinA > 0) !== front) return;
+      var x = cx + Math.cos(k.a) * k.r, y = cy + sinA * k.r * 0.2, sz = k.size * (1 + 0.3 * sinA);
+      var lx = cx - x, ly = cy - y, ld = Math.sqrt(lx * lx + ly * ly) || 1;
+      lx /= ld;
+      ly /= ld;
+      var gr = ctx.createLinearGradient(x + lx * sz, y + ly * sz, x - lx * sz, y - ly * sz), j;
+      gr.addColorStop(0, 'rgba(255, 196, 130, 0.95)');
+      gr.addColorStop(0.35, 'rgba(120, 82, 56, 0.95)');
+      gr.addColorStop(1, 'rgba(8, 7, 8, 0.98)');
+      ctx.fillStyle = gr;
+      ctx.beginPath();
+      for (j = 0; j < k.verts.length; j++) {
+        var an = k.rot + j / k.verts.length * TAU, rad = sz * k.verts[j];
+        if (j) ctx.lineTo(x + Math.cos(an) * rad, y + Math.sin(an) * rad);
+        else ctx.moveTo(x + Math.cos(an) * rad, y + Math.sin(an) * rad);
+      }
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    function addMeteor() {
+      var ang = rnd(0.12, 0.5) + (Math.random() < 0.3 ? 2.2 : 0), sp = rnd(10, 15);
+      meteors.push({x: rnd(40, W - 40), y: rnd(10, H * 0.55), dx: Math.cos(ang) * sp, dy: Math.sin(ang) * sp, t: 0, life: Math.round(rnd(34, 58)),
+        len: rnd(50, 120), c: Math.random() < 0.7 ? '255, 245, 230' : Math.random() < 0.5 ? '190, 215, 255' : '255, 205, 150'});
+    }
+
     function frame() {
-      if (!ambientOn) return;
+      if (!alive) return;
       if (!document.hidden) {
         tick++;
         // Trails: the last frame fades instead of clearing, so every speck leaves a short smear along its orbit.
+        ctx.globalCompositeOperation = 'source-over';
         ctx.globalAlpha = lite ? 1 : 0.32;
         ctx.drawImage(base, 0, 0);
         ctx.globalAlpha = 1;
         for (i = 0; i < stars.length; i++) {
-          var st = stars[i], tw = st.o * (0.8 + 0.2 * Math.sin(tick * 0.05 + st.ph));
-          ctx.fillStyle = 'rgba(245, 245, 247, ' + tw + ')';
+          var st = stars[i], tw = st.o * (0.78 + 0.22 * Math.sin(tick * 0.05 + st.ph));
+          ctx.fillStyle = 'rgba(' + st.c + ', ' + tw + ')';
           ctx.fillRect(st.x, st.y, st.big ? 2 : 1, st.big ? 2 : 1);
+          if (st.big) {
+            // A faint cross of light round the brighter ones.
+            ctx.fillStyle = 'rgba(' + st.c + ', ' + tw * 0.35 + ')';
+            ctx.fillRect(st.x - 4, st.y + 0.5, 10, 1);
+            ctx.fillRect(st.x + 0.5, st.y - 4, 1, 10);
+          }
         }
-        // A shooting star now and then, high in the sky and well away from the clock.
-        if (!meteor && tick > nextMeteor) {
-          meteor = {x: 200 + Math.random() * 560, y: 20 + Math.random() * 120, t: 0};
-          nextMeteor = tick + 420 + Math.random() * 600;
-        }
-        if (meteor) {
-          meteor.t++;
-          var mx = meteor.x + meteor.t * 9, my = meteor.y + meteor.t * 3.2, fade = Math.sin(Math.min(1, meteor.t / 30) * 3.1416);
-          ctx.strokeStyle = 'rgba(255, 245, 230, ' + (0.7 * fade) + ')';
-          ctx.lineWidth = 1.2;
+        // Shooting stars: a few a minute, up to three at once, a gradient tail behind a bright head.
+        if (tick > nextMeteor && meteors.length < 3) { addMeteor(); nextMeteor = tick + 100 + Math.random() * 260; }
+        for (i = meteors.length - 1; i >= 0; i--) {
+          var m = meteors[i];
+          m.t++;
+          m.x += m.dx;
+          m.y += m.dy;
+          var fade = Math.sin(Math.min(1, m.t / m.life) * 3.1416), sp2 = Math.sqrt(m.dx * m.dx + m.dy * m.dy);
+          var tx = m.x - m.dx / sp2 * m.len, ty = m.y - m.dy / sp2 * m.len;
+          g = ctx.createLinearGradient(tx, ty, m.x, m.y);
+          g.addColorStop(0, 'rgba(' + m.c + ', 0)');
+          g.addColorStop(1, 'rgba(' + m.c + ', ' + (0.85 * fade) + ')');
+          ctx.strokeStyle = g;
+          ctx.lineWidth = 1.3;
           ctx.beginPath();
-          ctx.moveTo(mx, my);
-          ctx.lineTo(mx - 46, my - 16);
+          ctx.moveTo(tx, ty);
+          ctx.lineTo(m.x, m.y);
           ctx.stroke();
-          if (meteor.t > 30) meteor = null;
+          ctx.fillStyle = 'rgba(255, 255, 255, ' + fade + ')';
+          ctx.fillRect(m.x - 1, m.y - 1, 2, 2);
+          if (m.t >= m.life) meteors.splice(i, 1);
         }
         for (i = 0; i < specks.length; i++) { specks[i].a += specks[i].v; speck(specks[i], false); }
+        for (i = 0; i < rocks.length; i++) { rocks[i].a += rocks[i].v; rocks[i].rot += rocks[i].spin; rock(rocks[i], false); }
+        // God rays: soft wedges of amber light that turn slowly behind the hole, added to what's there.
+        ctx.globalCompositeOperation = 'lighter';
+        for (i = 0; i < rays.length; i++) {
+          var ry = rays[i];
+          ry.a += ry.v;
+          g = ctx.createLinearGradient(cx, cy, cx + Math.cos(ry.a) * ry.len, cy + Math.sin(ry.a) * ry.len);
+          g.addColorStop(0, 'rgba(255, 190, 120, ' + ry.al + ')');
+          g.addColorStop(1, 'rgba(255, 170, 100, 0)');
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.moveTo(cx, cy);
+          ctx.lineTo(cx + Math.cos(ry.a - ry.w) * ry.len, cy + Math.sin(ry.a - ry.w) * ry.len);
+          ctx.lineTo(cx + Math.cos(ry.a + ry.w) * ry.len, cy + Math.sin(ry.a + ry.w) * ry.len);
+          ctx.closePath();
+          ctx.fill();
+        }
+        // Two soft beams out of the poles.
+        for (i = -1; i <= 1; i += 2) {
+          var by = cy + i * hole * 7;
+          g = ctx.createLinearGradient(cx, cy, cx, by);
+          g.addColorStop(0, 'rgba(190, 200, 255, 0.05)');
+          g.addColorStop(1, 'rgba(190, 200, 255, 0)');
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.moveTo(cx, cy);
+          ctx.lineTo(cx - hole * 0.35, by);
+          ctx.lineTo(cx + hole * 0.35, by);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.globalCompositeOperation = 'source-over';
         ring(hole + 8, 9, 0.05);
         ring(hole + 4, 4, 0.16);
         ring(hole + 1.2, 1.6, 0.8);
@@ -2141,22 +2245,33 @@
         ctx.fillStyle = '#000';
         ctx.fill();
         for (i = 0; i < specks.length; i++) speck(specks[i], true);
-        // One small far planet, lit from the hole's side, crossing the lower right very slowly.
-        var pa = tick * 0.0009 + 0.6, px = cx + Math.cos(pa) * 400, py = cy + 150 + Math.sin(pa) * 70;
+        for (i = 0; i < rocks.length; i++) rock(rocks[i], true);
+        // One far planet, lit from the hole's side (a warm limb toward it, night on the other), crossing very slowly.
+        var pa = tick * 0.0009 + 0.6, px = cx + Math.cos(pa) * hole * 6.5, py = cy + hole * 2.4 + Math.sin(pa) * hole * 1.1;
         if (Math.sin(pa) > -0.2) {
-          g = ctx.createRadialGradient(px - 3, py - 2, 0, px, py, 9);
-          g.addColorStop(0, 'rgba(210, 170, 130, 0.9)');
-          g.addColorStop(1, 'rgba(40, 26, 20, 0.9)');
+          var pdx = cx - px, pdy = cy - py, pd = Math.sqrt(pdx * pdx + pdy * pdy);
+          pdx /= pd;
+          pdy /= pd;
+          g = ctx.createRadialGradient(px + pdx * 5, py + pdy * 5, 0, px, py, 11);
+          g.addColorStop(0, 'rgba(235, 190, 140, 0.95)');
+          g.addColorStop(0.55, 'rgba(90, 62, 48, 0.95)');
+          g.addColorStop(1, 'rgba(10, 8, 10, 0.97)');
           ctx.fillStyle = g;
           ctx.beginPath();
-          ctx.arc(px, py, 8, 0, TAU);
+          ctx.arc(px, py, 9, 0, TAU);
           ctx.fill();
+          ctx.strokeStyle = 'rgba(255, 190, 130, 0.35)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.arc(px, py, 9.5, Math.atan2(pdy, pdx) - 0.9, Math.atan2(pdy, pdx) + 0.9);
+          ctx.stroke();
         }
       }
-      spaceTimer = setTimeout(frame, 50);
+      timer = setTimeout(frame, 50);
     }
     ctx.drawImage(base, 0, 0);
     frame();
+    return {stop: function () { alive = false; clearTimeout(timer); }};
   }
 
   function showAmbient() {
@@ -2167,7 +2282,7 @@
     var space = saverMode() === 'space';
     setClass(a, 'space', space);
     ambientOn = true;
-    if (space) startSpace(el('canvas', 'space', shift));
+    if (space) spaceSaver = createSpace(el('canvas', 'space', shift), {x: 0.5, y: 0.46, hole: 62});
     el('div', 'clock', shift);
     el('div', 'date', shift);
     var side = el('div', 'side', shift);
@@ -2195,7 +2310,7 @@
   function hideAmbient() {
     ambientOn = false;
     clearInterval(ambientTimer);
-    clearTimeout(spaceTimer);
+    if (spaceSaver) { spaceSaver.stop(); spaceSaver = null; }
     setClass($('ambient'), 'on', false);
   }
 
@@ -2349,6 +2464,7 @@
   TV.holdScreenSaver(function () { return !sheetOpen() && (saverMode() !== 'photos' || saverPhotos().length > 0); });
   fit();
   renderTop();
+  applyBackground();
   applyDim();
   tickClock();
   // Until Inter is in, the small clock has the fallback font's width: measured again then (and on every minute anyway).
