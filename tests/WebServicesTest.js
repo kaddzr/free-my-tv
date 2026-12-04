@@ -114,7 +114,7 @@ var NETFLIX = {id: 'netflix', title: 'Netflix'}, YOUTUBE = {id: 'youtube.leanbac
 var lg = run([NETFLIX, YOUTUBE, {id: 'canalplus', title: 'CANAL+'}]);
 expect(lg.services, 'netflix=Netflix,canalplus=CANAL+', 'CANAL+ is a service; YouTube is not');
 expect(lg.ids, '8|381|345', 'CANAL+ and its series, not its store, a channel sold inside another app, or YouTube');
-expect(lg.types, 'flatrate', 'by subscription only');
+expect(lg.types, 'flatrate|free', 'by subscription or free (the UK catch-up apps)');
 expect(lg.picks, 'Only on CANAL+ @canalplus (1h 40m · CANAL+); On Netflix @netflix (1h 40m · Netflix)', 'the picks and their apps');
 expect(lg.Data.appFor('canalplus').id, 'canalplus', 'the app a CANAL+ pick opens');
 expect(run([NETFLIX, YOUTUBE, {id: 'canalplus', title: 'CANAL+'}], null, NOON + HOUR).picks,

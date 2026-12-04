@@ -766,3 +766,25 @@ body.rtl { font-family: 'Inter', 'Noto Sans Arabic', 'SamsungOne', 'Segoe UI', T
 .spacebg .tab { color: rgba(255, 255, 255, 0.78); }
 .lite #sky .lights i { -webkit-animation: none; animation: none; }
 .lite .spacebg #sky .lights .warm, .lite .spacebg #sky .lights .cool { display: none; }
+
+/* Weather and Christmas over the Space background; Performance mode turns the extras off. */
+#sky canvas#fxbg { display: none; left: 0; top: 0; width: 1920px; height: 1080px; opacity: 1; pointer-events: none; }
+.spacebg #sky canvas#fxbg { display: block; }
+.perf #sky canvas#fxbg { display: none; }
+.perf #sky .lights .warm, .perf #sky .lights .cool { -webkit-animation: none; animation: none; }
+
+/* Time of day: the light spilling over the home screen changes colour through the day. */
+.spacebg.tod-morning #sky .lights .warm { background: -webkit-radial-gradient(63% 40%, circle farthest-corner, rgba(255, 190, 150, 0.28), rgba(255, 160, 120, 0) 58%); background: radial-gradient(circle at 63% 40%, rgba(255, 190, 150, 0.28), rgba(255, 160, 120, 0) 58%); }
+.spacebg.tod-morning #sky .lights .cool { background: -webkit-radial-gradient(8% 92%, circle farthest-corner, rgba(255, 140, 190, 0.18), rgba(255, 140, 190, 0) 50%); background: radial-gradient(circle at 8% 92%, rgba(255, 140, 190, 0.18), rgba(255, 140, 190, 0) 50%); }
+.spacebg.tod-day #sky .lights .warm { background: -webkit-radial-gradient(63% 40%, circle farthest-corner, rgba(255, 225, 170, 0.2), rgba(255, 220, 160, 0) 58%); background: radial-gradient(circle at 63% 40%, rgba(255, 225, 170, 0.2), rgba(255, 220, 160, 0) 58%); }
+.spacebg.tod-day #sky .lights .cool { background: -webkit-radial-gradient(8% 92%, circle farthest-corner, rgba(120, 190, 255, 0.22), rgba(120, 190, 255, 0) 52%); background: radial-gradient(circle at 8% 92%, rgba(120, 190, 255, 0.22), rgba(120, 190, 255, 0) 52%); }
+.spacebg.tod-evening #sky .lights .warm { background: -webkit-radial-gradient(63% 40%, circle farthest-corner, rgba(255, 120, 50, 0.3), rgba(255, 90, 40, 0) 58%); background: radial-gradient(circle at 63% 40%, rgba(255, 120, 50, 0.3), rgba(255, 90, 40, 0) 58%); }
+.spacebg.tod-evening #sky .lights .cool { background: -webkit-radial-gradient(8% 92%, circle farthest-corner, rgba(170, 90, 255, 0.22), rgba(170, 90, 255, 0) 52%); background: radial-gradient(circle at 8% 92%, rgba(170, 90, 255, 0.22), rgba(170, 90, 255, 0) 52%); }
+.spacebg.tod-night #sky .lights .warm { background: -webkit-radial-gradient(63% 40%, circle farthest-corner, rgba(120, 130, 255, 0.16), rgba(100, 110, 255, 0) 55%); background: radial-gradient(circle at 63% 40%, rgba(120, 130, 255, 0.16), rgba(100, 110, 255, 0) 55%); }
+.spacebg.tod-night #sky .lights .cool { background: -webkit-radial-gradient(8% 92%, circle farthest-corner, rgba(60, 90, 220, 0.22), rgba(60, 90, 220, 0) 50%); background: radial-gradient(circle at 8% 92%, rgba(60, 90, 220, 0.22), rgba(60, 90, 220, 0) 50%); }
+
+/* The selected card and tile pulse gently (the edge light fades in and out; only opacity animates). */
+.spacebg .card.focus .img::after, .spacebg .tile.focus::after { -webkit-animation: fmtvPulse 2.4s ease-in-out infinite alternate; animation: fmtvPulse 2.4s ease-in-out infinite alternate; }
+@-webkit-keyframes fmtvPulse { from { opacity: 0.55; } to { opacity: 1; } }
+@keyframes fmtvPulse { from { opacity: 0.55; } to { opacity: 1; } }
+.perf .card.focus .img::after, .perf .tile.focus::after, .lite .card.focus .img::after, .lite .tile.focus::after { -webkit-animation: none !important; animation: none !important; }

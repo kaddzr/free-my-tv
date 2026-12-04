@@ -974,12 +974,16 @@
         step: function (d) { cycle('dim', ['off', 'low', 'medium', 'high', 'auto'], Prefs.dim(), d); applyDim(); }},
       {label: tr('Background'), value: spaceBg() ? tr('Space') : tr('photos|Default'),
         step: function (d) { cycle('background', ['default', 'space'], Prefs.background(), d); applyBackground(); }},
-      {label: tr('Screensaver'), value: saverMode() === 'clock' ? tr('Clock') : saverMode() === 'space' ? tr('Space') : tr('Photos'),
-        step: function (d) { cycle('saver', ['photos', 'clock', 'space'], saverMode(), d); }},
+      {label: tr('Screensaver'), value: saverName(),
+        step: function (d) { cycle('saver', ['photos', 'clock', 'space', 'aurora', 'rain', 'ocean'], saverMode(), d); }},
+      {label: tr('Performance mode'), toggle: Prefs.perf(),
+        step: function () { Prefs.set('perf', !Prefs.perf()); restartSpace(); }},
+      {label: tr('Weather and Christmas effects'), toggle: Prefs.effects(),
+        step: function () { Prefs.set('effects', !Prefs.effects()); applyFx(); }},
       {label: tr('Space quality'), value: Prefs.quality() === '4k' ? '4K' : Prefs.quality() === 'high' ? tr('quality|High') : tr('quality|Standard'),
         step: function (d) {
           cycle('quality', ['standard', 'high', '4k'], Prefs.quality(), d);
-          if (spaceBack) { spaceBack.stop(); spaceBack = null; applyBackground(); }
+          restartSpace();
         }},
       {label: tr('Picks per tab'), value: String(I18N.digits(Prefs.cards())),
         step: function (d) { Prefs.set('cards', 3 + (Prefs.cards() - 3 + (d || 1) + 4) % 4); renderCards(); }},
@@ -1940,16 +1944,63 @@
 
   var lastNight = null, spaceBack = null;
 
+  function saverName() {
+    var m = saverMode();
+    return m === 'clock' ? tr('Clock') : m === 'space' ? tr('Space') : m === 'aurora' ? tr('Aurora') : m === 'rain' ? tr('Rain')
+      : m === 'ocean' ? tr('Ocean') : tr('Photos');
+  }
+
   function spaceBg() { return Prefs.background() === 'space'; }
 
   /** Starts or stops the moving background to match Home Settings (the dark look follows, through checkNight). */
   function applyBackground() {
     var on = spaceBg();
     setClass(body, 'spacebg', on);
+    setClass(body, 'perf', Prefs.perf());
     if (on && !spaceBack) spaceBack = createSpace($('spacebg'), {x: 0.63, y: 0.4, hole: 50});
     if (!on && spaceBack) { spaceBack.stop(); spaceBack = null; }
     lastNight = null;
     checkNight();
+    applyFx();
+  }
+
+  /** A new quality or Performance mode: the background scene starts over at its new size. */
+  function restartSpace() {
+    if (spaceBack) { spaceBack.stop(); spaceBack = null; }
+    applyBackground();
+  }
+
+  var fxScene = null, fxMode = '';
+
+  /**
+   * The light layer over the Space background: rain or snow when the forecast has them now, snow and fairy lights from
+   * 1 December to 6 January, nothing otherwise (and nothing in Performance mode or on a lite TV).
+   */
+  function fxWanted() {
+    if (!spaceBg() || !Prefs.effects() || Prefs.perf() || hasClass(body, 'lite') || hasClass(document.documentElement, 'lite')) return '';
+    var w = Prefs.weather() ? Data.weather : null, code = w ? w.code : -1, now = new Date(), m = now.getMonth(), dd = now.getDate();
+    if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82) || code >= 95) return 'rain';
+    if ((code >= 71 && code <= 77) || code === 85 || code === 86) return 'snow';
+    if (m === 11 || (m === 0 && dd <= 6)) return 'xmas';
+    return '';
+  }
+
+  function applyFx() {
+    var want = fxWanted();
+    if (want === fxMode) return;
+    if (fxScene) { fxScene.stop(); fxScene = null; }
+    fxMode = want;
+    if (want) fxScene = Scenes.fx($('fxbg'), want);
+  }
+
+  /** The hour's colour for the lights over the Space background: morning, day, evening or night. */
+  function applyTimeOfDay() {
+    var hr = new Date().getHours(), tod = hr >= 5 && hr < 10 ? 'morning' : hr >= 10 && hr < 17 ? 'day' : hr >= 17 && hr < 21 ? 'evening' : 'night';
+    if (hasClass(body, 'tod-' + tod)) return;
+    setClass(body, 'tod-morning', tod === 'morning');
+    setClass(body, 'tod-day', tod === 'day');
+    setClass(body, 'tod-evening', tod === 'evening');
+    setClass(body, 'tod-night', tod === 'night');
   }
 
   function checkNight() {
@@ -2055,9 +2106,9 @@
    */
   function createSpace(canvas, o) {
     var W = 960, H = 540, TAU = 6.2832, hole = o.hole, cx = W * o.x, cy = H * o.y, g;
-    var lite = /(^| )lite( |$)/.test(document.documentElement.className + ' ' + body.className);
+    var lite = /(^| )lite( |$)/.test(document.documentElement.className + ' ' + body.className) || Prefs.perf();
     var ctx = canvas.getContext('2d'), i, n = lite ? 240 : 650, specks = [], stars = [], rocks = [], rays = [], meteors = [];
-    var alive = true, timer = 0, tick = 0, nextMeteor = 60;
+    var alive = true, timer = 0, tick = 0, nextMeteor = 60, lastT = Date.now(), spent = 0, handle = {};
     // Drawn in 960x540 units, backed by 1x, 2x or 4x pixels (Home Settings > Space quality; 4x is 3840x2160).
     var S = lite ? 1 : Prefs.spaceScale();
     canvas.width = W * S;
@@ -2195,8 +2246,23 @@
 
     function frame() {
       if (!alive) return;
-      if (!document.hidden) {
+      if (document.hidden) lastT = Date.now();
+      else {
         tick++;
+        var nowT = Date.now();
+        spent += nowT - lastT;
+        lastT = nowT;
+        // Frames slower than 130 ms on average (checked every 40): the quality steps down and the scene starts over smaller.
+        if (tick % 40 === 0) {
+          var avgT = spent / 40;
+          spent = 0;
+          if (avgT > 130 && S > 1) {
+            Prefs.set('quality', S === 4 ? 'high' : 'standard');
+            alive = false;
+            handle.stop = createSpace(canvas, o).stop;
+            return;
+          }
+        }
         // Trails: the last frame fades instead of clearing, so every speck leaves a short smear along its orbit.
         ctx.globalCompositeOperation = 'source-over';
         ctx.globalAlpha = lite ? 1 : 0.32;
@@ -2347,7 +2413,8 @@
     }
     ctx.drawImage(base, 0, 0, W, H);
     frame();
-    return {stop: function () { alive = false; clearTimeout(timer); }};
+    handle.stop = function () { alive = false; clearTimeout(timer); };
+    return handle;
   }
 
   function showAmbient() {
@@ -2355,10 +2422,11 @@
     var a = $('ambient');
     a.innerHTML = '';
     var shift = el('div', 'shift', a);
-    var space = saverMode() === 'space';
+    var kind = saverMode(), space = kind === 'space' || kind === 'aurora' || kind === 'rain' || kind === 'ocean';
     setClass(a, 'space', space);
     ambientOn = true;
-    if (space) spaceSaver = createSpace(el('canvas', 'space', shift), {x: 0.5, y: 0.46, hole: 62});
+    if (kind === 'space') spaceSaver = createSpace(el('canvas', 'space', shift), {x: 0.5, y: 0.46, hole: 62});
+    else if (space) spaceSaver = Scenes[kind](el('canvas', 'space', shift));
     el('div', 'clock', shift);
     el('div', 'date', shift);
     var side = el('div', 'side', shift);
@@ -2541,6 +2609,7 @@
   fit();
   renderTop();
   applyBackground();
+  applyTimeOfDay();
   applyDim();
   tickClock();
   // Until Inter is in, the small clock has the fallback font's width: measured again then (and on every minute anyway).
@@ -2554,6 +2623,8 @@
   setInterval(function () {
     if (resting()) return;
     checkNight();
+    applyTimeOfDay();
+    applyFx();
     Data.refresh();
     applyDim();   // automatic: medium from 22:00, off again at 07:00
     // Only on screen: behind another app nobody presses our keys, so idleAt grows old and the screensaver would start

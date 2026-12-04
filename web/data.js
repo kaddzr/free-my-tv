@@ -83,11 +83,18 @@ var Prefs = (function () {
     /** The home screen's background: 'default' (the picks' photo, light by day) or 'space' (the moving black hole, always dark). */
     background: function () { return pick('background', 'space') === 'default' ? 'default' : 'space'; },
     /** Pixels behind the space scene: 1 (960x540), 2 (1920x1080) or 4 (3840x2160, the default). */
-    spaceScale: function () { var v = pick('quality', '4k'); return v === 'standard' ? 1 : v === 'high' ? 2 : 4; },
+    spaceScale: function () { if (this.perf()) return 1; var v = pick('quality', '4k'); return v === 'standard' ? 1 : v === 'high' ? 2 : 4; },
     quality: function () { var v = pick('quality', '4k'); return v === 'standard' || v === 'high' ? v : '4k'; },
     /** What the screensaver shows: 'photos' (the picks' photos, as it always has), 'clock' (a clock and the weather)
      *  or 'space' (a quiet black hole with a small clock). */
-    saver: function () { var v = pick('saver', 'space'); return v === 'clock' || v === 'space' ? v : 'photos'; },
+    saver: function () {
+      var v = pick('saver', 'space');
+      return v === 'clock' || v === 'space' || v === 'aurora' || v === 'rain' || v === 'ocean' ? v : 'photos';
+    },
+    /** Performance mode: the lightest look (the small Space scene, no weather or Christmas layer, no pulsing). */
+    perf: function () { return pick('perf', false) === true; },
+    /** Weather and Christmas effects over the Space background. */
+    effects: function () { return pick('effects', true) !== false; },
     /** Dimming over the picture, for a dark room: 'off', 'low', 'medium', 'high' or 'auto' (medium at night). */
     dim: function () { return pick('dim', 'off'); },
     /** The weather card's forecast: 'hours' (the next 6 hours) or 'days' (the next 5 days). */
@@ -502,7 +509,11 @@ var Data = (function () {
     ['crunchyroll', 'crunchyroll', /crunchyroll/, /crunchyroll/i, 'Crunchyroll'],
     ['now tv', 'now', /nowtv|now\.tv/, /^now( tv)?$/i, 'NOW'],
     // France and where else CANAL+ streams (TMDB: "Canal+", "Canal+ Séries"; "Canal VOD" is its store). LG: canalplus (#480)
-    ['canal+', 'canalplus', /mycanal|canal[. _-]*plus/i, /mycanal|canal\s*\+|canal plus/i, 'CANAL+']
+    ['canal+', 'canalplus', /mycanal|canal[. _-]*plus/i, /mycanal|canal\s*\+|canal plus/i, 'CANAL+'],
+    // The UK's free catch-up apps (TMDB lists them as free, not subscription: see `common` and the details below).
+    ['bbc iplayer', 'iplayer', /iplayer|bbchybrid|bbc[. _-]*player/i, /bbc\s*iplayer|^iplayer$/i, 'BBC iPlayer'],
+    ['itvx', 'itvx', /itvx|itv[. _-]*hub/i, /^itvx$|itv\s*hub/i, 'ITVX'],
+    ['channel 4', 'channel4', /channel[. _-]*4|all4/i, /channel\s*4|^all\s*4$/i, 'Channel 4']
   ];
 
   var installed = [];   // the TV's apps, from TV.apps()
@@ -847,7 +858,7 @@ var Data = (function () {
       } else if (p.kind === 'tv' && o.number_of_seasons > 0) {
         parts.push(plural('plural|one:{n} season|other:{n} seasons', o.number_of_seasons));
       }
-      var wp = o['watch/providers'], here = wp && wp.results && wp.results[REGION], flat = here && here.flatrate;
+      var wp = o['watch/providers'], here = wp && wp.results && wp.results[REGION], flat = here && (here.flatrate || []).concat(here.free || []);
       p.app = null;
       for (var i = 0; flat && i < flat.length && !p.app; i++) {
         var s = service(flat[i].provider_name, flat[i].provider_id);
@@ -976,7 +987,7 @@ var Data = (function () {
         if (s && usable(s[1])) ids.push(res.results[i].provider_id);
       }
       if (!ids.length) { done(new Error("none of the TV's streaming apps are on TMDB (or switched on in Picks from)")); return; }
-      var common = '&language=' + lang() + '&watch_region=' + REGION + '&with_watch_monetization_types=flatrate&include_adult=false'
+      var common = '&language=' + lang() + '&watch_region=' + REGION + '&with_watch_monetization_types=flatrate%7Cfree&include_adult=false'
           + '&sort_by=popularity.desc&with_watch_providers=' + encodeURIComponent(ids.join('|'))
           + (Prefs.hideAnimation() || KIDS ? '&without_genres=' + (Prefs.hideAnimation() ? [ANIMATION] : []).concat(KIDS ? KIDS_OUT : []).join(',') : '');
       // TMDB filters movies by rating itself (up to 10 is L or 10; one value only, it takes no list); shows only here,
