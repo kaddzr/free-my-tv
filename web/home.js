@@ -2427,24 +2427,51 @@
     ambientOn = true;
     if (kind === 'space') spaceSaver = createSpace(el('canvas', 'space', shift), {x: 0.5, y: 0.46, hole: 62});
     else if (space) spaceSaver = Scenes[kind](el('canvas', 'space', shift));
-    el('div', 'clock', shift);
+    var clk = el('div', 'clock', shift);
+    el('span', 'hh', clk);
+    el('span', 'colon', clk, ':');
+    el('span', 'mm', clk);
+    el('div', 'rule', shift);
     el('div', 'date', shift);
-    var side = el('div', 'side', shift);
-    el('div', 'temp', side);
-    el('div', 'cond', side);
+    el('div', 'side', shift);
     setClass(a, 'on', true);
     ambientTimer = setInterval(tickAmbient, 30000);
     tickAmbient();
   }
 
+  /** The screensaver's weather: the symbol and temperature, the condition and city, high and low, and the next hours. */
+  function ambientWeather(side, w) {
+    side.innerHTML = '';
+    setClass(side, 'empty', !w);
+    if (!w) return;
+    var top = el('div', 'wtop', side), big = el('div', 'wbig', top);
+    sym(Data.symbol(w.code, w.isDay), big);
+    el('span', 'temp', big, Data.degrees(w.temp));
+    var info = el('div', 'winfo', top);
+    el('div', 'cond', info, Data.condition(w.code, w.isDay));
+    if (Data.city) el('div', 'city', info, Data.city);
+    el('div', 'range', info, trf('H:{max}', {max: Data.degrees(w.max)}) + '   ' + trf('L:{min}', {min: Data.degrees(w.min)}));
+    var row = el('div', 'whours', side), n = 0;
+    for (var i = 0; w.hours && i < w.hours.length && n < 5; i++) {
+      if (w.hours[i].at < Date.now() - 1800000) continue;
+      var hr = el('div', 'wh', row);
+      el('div', 't', hr, Data.hour(w.hours[i].at));
+      sym(Data.symbol(w.hours[i].code, w.hours[i].day), hr);
+      el('div', 'd', hr, Data.degrees(w.hours[i].temp));
+      n++;
+    }
+  }
+
   function tickAmbient() {
     if (!ambientOn) return;
     var a = $('ambient'), d = new Date(), w = Prefs.weather() ? Data.weather : null;
-    a.querySelector('.clock').textContent = formatDate('format|h:mm', d.getTime());
+    var parts = formatDate('format|h:mm', d.getTime()).split(':');
+    a.querySelector('.hh').textContent = parts[0];
+    a.querySelector('.colon').style.display = parts.length > 1 ? '' : 'none';
+    a.querySelector('.mm').textContent = parts.length > 1 ? parts[1] : '';
     a.querySelector('.date').textContent = formatDate('format|EEEE, MMMM d', d.getTime());
     // The forecast as it is now (a new one comes every 30 minutes), and only with the weather card on, as on Android.
-    a.querySelector('.temp').textContent = w ? Data.degrees(w.temp) : '';
-    a.querySelector('.cond').textContent = w ? Data.condition(w.code, w.isDay) : '';
+    ambientWeather(a.querySelector('.side'), w);
     // A clock that never moves burns into an OLED: the drift of Android's clock without photos (40 × 26 px, 10 minutes).
     var phase = 2 * Math.PI * (d.getTime() / 1000 % 600) / 600, shift = a.querySelector('.shift');
     shift.style.webkitTransform = shift.style.transform =

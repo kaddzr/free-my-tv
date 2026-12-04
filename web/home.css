@@ -788,3 +788,37 @@ body.rtl { font-family: 'Inter', 'Noto Sans Arabic', 'SamsungOne', 'Segoe UI', T
 @-webkit-keyframes fmtvPulse { from { opacity: 0.55; } to { opacity: 1; } }
 @keyframes fmtvPulse { from { opacity: 0.55; } to { opacity: 1; } }
 .perf .card.focus .img::after, .perf .tile.focus::after, .lite .card.focus .img::after, .lite .tile.focus::after { -webkit-animation: none !important; animation: none !important; }
+
+
+/* MARK: - The screensaver's clock, date and weather: a glowing clock with a blinking colon, a rule, the date in capitals,
+   and a glass panel with the weather. */
+#ambient .clock .colon { padding: 0 0.04em; position: relative; top: -0.04em; -webkit-animation: fmtvColon 2s steps(1) infinite; animation: fmtvColon 2s steps(1) infinite; }
+@-webkit-keyframes fmtvColon { 0% { opacity: 1; } 50% { opacity: 0.25; } }
+@keyframes fmtvColon { 0% { opacity: 1; } 50% { opacity: 0.25; } }
+#ambient .rule { position: absolute; height: 2px; width: 0; background: -webkit-linear-gradient(left, rgba(255, 200, 140, 0.9), rgba(255, 200, 140, 0)); background: linear-gradient(90deg, rgba(255, 200, 140, 0.9), rgba(255, 200, 140, 0)); }
+#ambient .date { text-transform: uppercase; letter-spacing: 0.22em; }
+#ambient .side.empty { display: none; }
+#ambient .side .sym { display: inline-block; background-color: #F5F5F7; -webkit-mask-size: contain; mask-size: contain; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; -webkit-mask-position: center; mask-position: center; }
+#ambient .wtop { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; }
+#ambient .wbig { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; }
+#ambient .wbig .sym { width: 92px; height: 92px; margin-right: 18px; }
+#ambient .winfo { margin-left: 34px; text-align: left; }
+#ambient .winfo .cond { margin: 0; }
+#ambient .city { margin-top: 4px; font-size: 24px; font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; color: rgba(255, 200, 140, 0.8); }
+#ambient .range { margin-top: 8px; font-size: 24px; font-weight: 500; color: rgba(245, 245, 247, 0.55); white-space: pre; }
+#ambient .whours { display: -webkit-flex; display: flex; margin-top: 26px; padding-top: 22px; border-top: 1px solid rgba(255, 255, 255, 0.14); }
+#ambient .wh { -webkit-flex: 1; flex: 1; text-align: center; }
+#ambient .wh .t { font-size: 22px; font-weight: 500; color: rgba(245, 245, 247, 0.5); }
+#ambient .wh .sym { width: 40px; height: 40px; margin: 8px 0; }
+#ambient .wh .d { font-size: 26px; font-weight: 500; color: rgba(245, 245, 247, 0.85); }
+
+/* The dark scenes: bottom left clock, bottom right weather. */
+#ambient.space .clock { left: 90px; top: 770px; font-size: 168px; font-weight: 200; color: #FFF; letter-spacing: -0.02em; text-shadow: 0 0 40px rgba(255, 190, 120, 0.45), 0 0 120px rgba(255, 170, 90, 0.25), 0 4px 24px rgba(0, 0, 0, 0.6); }
+#ambient.space .rule { left: 104px; top: 960px; width: 320px; }
+#ambient.space .date { left: 104px; top: 982px; font-size: 26px; font-weight: 500; color: rgba(245, 245, 247, 0.78); text-shadow: 0 2px 14px rgba(0, 0, 0, 0.7); }
+#ambient.space .side { left: auto; right: 90px; top: 710px; width: 640px; padding: 34px 40px 28px; border-radius: 40px; text-align: left; background: -webkit-linear-gradient(top, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.04)); background: linear-gradient(rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.04)); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5), inset 0 1.5px 0 rgba(255, 255, 255, 0.28), inset 0 0 0 1px rgba(255, 255, 255, 0.1); }
+#ambient.space .temp { font-size: 104px; font-weight: 200; color: #FFF; line-height: 1; text-shadow: 0 0 30px rgba(255, 190, 120, 0.4); }
+#ambient.space .cond { font-size: 32px; font-weight: 500; color: rgba(245, 245, 247, 0.9); }
+.rtl #ambient.space .side { right: auto; left: 90px; }
+.rtl #ambient.space .rule { left: auto; right: 104px; }
+.lite #ambient .colon { -webkit-animation: none; animation: none; }
