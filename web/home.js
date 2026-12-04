@@ -972,8 +972,8 @@
         step: function () { Prefs.set('cornerClock', !Prefs.cornerClock()); placeButtons(); }},
       {label: tr('Dim'), value: dimName(),
         step: function (d) { cycle('dim', ['off', 'low', 'medium', 'high', 'auto'], Prefs.dim(), d); applyDim(); }},
-      {label: tr('Screensaver'), value: saverMode() === 'clock' ? tr('Clock') : tr('Photos'),
-        step: function (d) { cycle('saver', ['photos', 'clock'], saverMode(), d); }},
+      {label: tr('Screensaver'), value: saverMode() === 'clock' ? tr('Clock') : saverMode() === 'space' ? tr('Space') : tr('Photos'),
+        step: function (d) { cycle('saver', ['photos', 'clock', 'space'], saverMode(), d); }},
       {label: tr('Picks per tab'), value: String(I18N.digits(Prefs.cards())),
         step: function (d) { Prefs.set('cards', 3 + (Prefs.cards() - 3 + (d || 1) + 4) % 4); renderCards(); }},
       {label: tr('Cartoons and anime'), toggle: !Prefs.hideAnimation(),
@@ -2025,19 +2025,83 @@
 
   // MARK: - The clock screensaver: a clock, the date and the weather, drifting slowly for OLED panels
 
-  var ambientOn = false, ambientTimer = 0;
+  var ambientOn = false, ambientTimer = 0, spaceTimer = 0;
+
+  /**
+   * The space screensaver: a black hole with a thin glowing ring and a slow disc of specks, a few stars and a small
+   * clock. Drawn on a 960 × 540 canvas that the stage scales up, at about 20 frames a second, so old TVs keep up
+   * (fewer specks on `lite` ones). Mostly black, and the whole picture drifts, for OLED panels.
+   */
+  function startSpace(canvas) {
+    var W = 960, H = 540, cx = W / 2, cy = H / 2 - 10, hole = 62;
+    var lite = /(^| )lite( |$)/.test(document.documentElement.className + ' ' + body.className);
+    var ctx = canvas.getContext('2d'), i, n = lite ? 260 : 700, specks = [], stars = [];
+    canvas.width = W;
+    canvas.height = H;
+    for (i = 0; i < n; i++) {
+      var r = hole + 14 + Math.pow(Math.random(), 2.4) * 300;
+      specks.push({r: r, a: Math.random() * 6.2832, v: 0.55 / Math.pow(r / 100, 1.5) * 0.06 + 0.002,
+        z: (Math.random() - 0.5) * 4, s: 0.6 + Math.random() * 1.3, h: Math.random()});
+    }
+    for (i = 0; i < 70; i++) stars.push({x: Math.random() * W, y: Math.random() * H, o: 0.15 + Math.random() * 0.5});
+
+    function ring(radius, width, alpha) {
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius, 0, 6.2832);
+      ctx.lineWidth = width;
+      ctx.strokeStyle = 'rgba(255, 196, 120, ' + alpha + ')';
+      ctx.stroke();
+    }
+
+    function speck(p, front) {
+      var sinA = Math.sin(p.a);
+      if ((sinA > 0) !== front) return;
+      var x = cx + Math.cos(p.a) * p.r, y = cy + sinA * p.r * 0.2 + p.z;
+      // Near the hole the disc is hotter: white-gold; far out it cools to a dim amber.
+      var heat = 1 - (p.r - hole) / 300, al = Math.max(0.12, Math.min(0.95, heat * 0.9 + 0.1));
+      ctx.fillStyle = heat > 0.6 ? 'rgba(255, 236, 200, ' + al + ')' : 'rgba(255, ' + Math.round(150 + 60 * heat) + ', 90, ' + al * 0.8 + ')';
+      ctx.fillRect(x, y, p.s, p.s);
+    }
+
+    function frame() {
+      if (!ambientOn) return;
+      if (!document.hidden) {
+        ctx.fillStyle = '#050506';
+        ctx.fillRect(0, 0, W, H);
+        for (i = 0; i < stars.length; i++) {
+          ctx.fillStyle = 'rgba(245, 245, 247, ' + stars[i].o + ')';
+          ctx.fillRect(stars[i].x, stars[i].y, 1, 1);
+        }
+        for (i = 0; i < specks.length; i++) { specks[i].a += specks[i].v; speck(specks[i], false); }
+        // The light bent over and under the hole, then the hole itself.
+        ring(hole + 6, 7, 0.07);
+        ring(hole + 3, 3, 0.2);
+        ring(hole + 1, 1.5, 0.75);
+        ctx.beginPath();
+        ctx.arc(cx, cy, hole, 0, 6.2832);
+        ctx.fillStyle = '#000';
+        ctx.fill();
+        for (i = 0; i < specks.length; i++) speck(specks[i], true);
+      }
+      spaceTimer = setTimeout(frame, 50);
+    }
+    frame();
+  }
 
   function showAmbient() {
     if (ambientOn) return;
     var a = $('ambient');
     a.innerHTML = '';
     var shift = el('div', 'shift', a);
+    var space = saverMode() === 'space';
+    setClass(a, 'space', space);
+    ambientOn = true;
+    if (space) startSpace(el('canvas', 'space', shift));
     el('div', 'clock', shift);
     el('div', 'date', shift);
     var side = el('div', 'side', shift);
     el('div', 'temp', side);
     el('div', 'cond', side);
-    ambientOn = true;
     setClass(a, 'on', true);
     ambientTimer = setInterval(tickAmbient, 30000);
     tickAmbient();
@@ -2060,6 +2124,7 @@
   function hideAmbient() {
     ambientOn = false;
     clearInterval(ambientTimer);
+    clearTimeout(spaceTimer);
     setClass($('ambient'), 'on', false);
   }
 
@@ -2210,7 +2275,7 @@
   I18N.setClock(Prefs.clockFormat());
   checkNight();   // now, from the last forecast: not after the TV lists its apps, with the day look until then
   // LG's screensaver waits only when ours will show: not under a sheet (ours waits there), and not without photos.
-  TV.holdScreenSaver(function () { return !sheetOpen() && (saverMode() === 'clock' || saverPhotos().length > 0); });
+  TV.holdScreenSaver(function () { return !sheetOpen() && (saverMode() !== 'photos' || saverPhotos().length > 0); });
   fit();
   renderTop();
   applyDim();
@@ -2231,7 +2296,7 @@
     // Only on screen: behind another app nobody presses our keys, so idleAt grows old and the screensaver would start
     // there, turning photos every 12 s for nothing while Netflix or YouTube plays.
     if (!document.hidden && !saverOn && !ambientOn && !sheetOpen() && Date.now() - idleAt > SAVER_AFTER) {
-      if (saverMode() === 'clock') showAmbient(); else showSaver();
+      if (saverMode() !== 'photos') showAmbient(); else showSaver();
     }
     if (saverOn) tickSaverClock($('saver').querySelector('.clock'));
     if (ambientOn) tickAmbient();

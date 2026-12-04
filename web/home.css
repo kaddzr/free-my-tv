@@ -594,6 +594,13 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 #ambient .shift { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; -webkit-transition: -webkit-transform 9s linear; transition: transform 9s linear; }
 #ambient .clock { position: absolute; left: 96px; top: 238px; font-size: 232px; font-weight: 200; line-height: 0.96; letter-spacing: -0.025em; color: #F5F5F7; -webkit-font-feature-settings: 'tnum'; font-feature-settings: 'tnum'; }
 #ambient .date { position: absolute; left: 108px; top: 512px; font-size: 40px; font-weight: 500; color: rgba(245, 245, 247, 0.55); }
+/* Space: the canvas fills the stage, and the clock and weather shrink to a quiet corner. */
+#ambient canvas.space { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; }
+#ambient.space .clock { left: 96px; top: 880px; font-size: 84px; color: rgba(245, 245, 247, 0.72); }
+#ambient.space .date { left: 100px; top: 986px; font-size: 26px; color: rgba(245, 245, 247, 0.4); }
+#ambient.space .side { top: 890px; width: 460px; }
+#ambient.space .temp { font-size: 60px; color: rgba(245, 245, 247, 0.72); }
+#ambient.space .cond { font-size: 24px; color: rgba(245, 245, 247, 0.4); }
 #ambient .side { position: absolute; right: 108px; top: 250px; width: 660px; text-align: right; color: #F5F5F7; }
 #ambient .temp { font-size: 118px; font-weight: 200; line-height: 1; -webkit-font-feature-settings: 'tnum'; font-feature-settings: 'tnum'; }
 #ambient .cond { margin-top: 8px; font-size: 30px; font-weight: 500; color: rgba(245, 245, 247, 0.6); }
@@ -723,6 +730,7 @@ body.rtl { font-family: 'Inter', 'Noto Sans Arabic', 'SamsungOne', 'Segoe UI', T
 .rtl .toggle::after { left: auto; right: 4px; }
 .rtl .toggle.on::after { -webkit-transform: translateX(-34px); transform: translateX(-34px); }
 .rtl #saver .clock { left: auto; right: 80px; }
+.rtl #ambient.space .clock { left: auto; right: 96px; }
 .rtl #ambient .clock { left: auto; right: 96px; }
 .rtl #ambient .date { left: auto; right: 108px; }
 .rtl #ambient .side { right: auto; left: 108px; text-align: left; }
